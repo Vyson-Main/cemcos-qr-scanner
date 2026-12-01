@@ -525,7 +525,7 @@
 
       // Fallback for slightly different layouts
       if (!match) {
-        const alt = text.match(/\b(BSCS|BSIT|BSTCM|DS)\b(?!.*\b(BSCS|BSIT|BSTCM|DS)\b)/i);
+        const alt = text.match(/\b(BSCS|BSIT|BSTCM|DS)\b(?!.*\b(BSCS|BSIT|BSTCM|BSDS)\b)/i);
 
         if (!alt) {
           throw new Error(
