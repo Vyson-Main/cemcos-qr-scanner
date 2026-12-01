@@ -517,44 +517,46 @@
         .replace(/\s+/g, ' ')
         .trim();
 
-      // Exact format: everything before the student number is the name,
-      // the last word is the program code.
-      let match = text.match(
-        /^(.+?)\s+(\d{8,})\s+(BSCS|BSIT|BSTCM|DS)$/i
+      // 1) Try to match a KNOWN CITC program code at the end.
+      //    (Fixed: previously this pattern incorrectly used "DS" instead of "BSDS".)
+      const known = text.match(
+        /^(.+?)\s+(\d{8,})\s+(BSCS|BSIT|BSTCM|BSDS)$/i
       );
 
-      // Fallback for slightly different layouts
-      if (!match) {
-        const alt = text.match(/\b(BSCS|BSIT|BSTCM|BSDS)\b(?!.*\b(BSCS|BSIT|BSTCM|BSDS)\b)/i);
-
-        if (!alt) {
-          throw new Error(
-            'The QR code does not contain a recognized program code.'
-          );
-        }
-
-        const name = text
-          .substring(0, alt.index)
-          .replace(/\b\d{8,}\b/g, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-
-        match = [null, name, null, alt[1]];
+      if (known) {
+        return {
+          name: known[1].trim(),
+          program: PROGRAM_CODES[known[3].toUpperCase()]
+        };
       }
 
-      const name = match[1].trim();
-      const programCode = match[3].toUpperCase();
+      // 2) No known program code: still pull the name out.
+      //    Assume the QR contains NAME <space> STUDENT NUMBER <space> ANYTHING.
+      //    Everything before the student number is the name.
+      const generic = text.match(/^(.+?)\s+\d{8,}(?:\s+.*)?$/);
 
-      if (!name) {
-        throw new Error(
-          'Could not extract the student name from this QR code.'
-        );
+      if (generic && generic[1].trim()) {
+        return {
+          name: generic[1].trim(),
+          program: ''          // leave blank so the user picks it
+        };
       }
 
-      return {
-        name: name,
-        program: PROGRAM_CODES[programCode]
-      };
+      // 3) Last resort: no student number found — treat the text as a name
+      //    if it looks like one (contains letters).
+      const bare = text.match(/^(.+?)(?:\s+\S+)?$/);
+      const fallbackName = (bare ? bare[1] : text).trim();
+
+      if (fallbackName && /[a-z]/i.test(fallbackName)) {
+        return {
+          name: fallbackName,
+          program: ''
+        };
+      }
+
+      throw new Error(
+        'Could not read this QR code. Please enter the student name manually.'
+      );
     }
 
 
@@ -673,13 +675,22 @@
 
         const student = parseStudentQR(decodedText);
 
-        document.getElementById('studentName').value =
-          student.name;
-
-        document.getElementById('studentProgram').value =
-          student.program;
+        document.getElementById('studentName').value = student.name;
+        document.getElementById('studentProgram').value = student.program;
 
         document.getElementById('saveButton').disabled = true;
+
+        if (!student.program) {
+          // Non-CITC program (or unknown code): name filled, program blank.
+          showMessage(
+            'Student name detected, but the program on this QR code is not a CITC program. ' +
+            'Please select the correct program from the dropdown.',
+            'warning'
+          );
+          // Still run the duplicate check for the name.
+          checkDuplicate(student.name);
+          return;
+        }
 
         checkDuplicate(student.name);
 
